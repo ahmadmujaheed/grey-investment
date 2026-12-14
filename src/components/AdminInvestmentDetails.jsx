@@ -596,12 +596,17 @@ const AdminInvestmentDetails = () => {
   };
 
   const openPrincipalEditor = (investor) => {
-    setEditingAllocation(investor);
     const rows = investor.reinvestmentSources?.length
       ? investor.reinvestmentSources
       : investor.sourceAllocation
         ? [{ sourceAllocation: investor.sourceAllocation, originalAmount: investor.principal, amountStillReinvested: investor.principal, sourceInvestment: investor.sourceInvestment }]
         : [];
+    const sourceReferences = Array.isArray(investor.sourceAllocations)
+      ? investor.sourceAllocations
+      : [];
+    const sourceBreakdownMissing = rows.length === 0 && sourceReferences.length > 0;
+
+    setEditingAllocation({ ...investor, sourceBreakdownMissing });
     setEditedSourceAmounts(rows.map((row) => ({ ...row, sourceAllocation: row.sourceAllocation?._id || row.sourceAllocation, amount: Number(row.amountStillReinvested ?? row.originalAmount ?? 0) })));
     setEditedPrincipal(String(investor.principal || ""));
   };
@@ -908,7 +913,7 @@ const AdminInvestmentDetails = () => {
                         <button
                           type="button"
                           onClick={() => openPrincipalEditor(investor)}
-                          className="inline-flex items-center gap-1 text-[10px] text-blue-300 hover:text-blue-200 font-bold uppercase cursor-pointer"
+                          className="inline-flex items-center gap-1 !text-[10px] text-blue-300 hover:text-blue-200 font-bold uppercase cursor-pointer"
                         >
                           <Pencil size={12} /> Edit Amount
                         </button>
@@ -926,7 +931,7 @@ const AdminInvestmentDetails = () => {
                           okButtonProps={{ danger: true }}
                           onConfirm={() => removeInvestor(investor)}
                         >
-                          <button className="inline-flex items-center gap-1 text-[10px] text-rose-400 hover:text-rose-300 font-bold uppercase cursor-pointer">
+                          <button className="inline-flex items-center gap-1 !text-[10px] text-rose-400 hover:text-rose-300 font-bold uppercase cursor-pointer">
                             <UserMinus size={12} /> Remove
                           </button>
                         </Popconfirm>
@@ -1546,6 +1551,7 @@ const AdminInvestmentDetails = () => {
           setEditedSourceAmounts([]);
         }}
         onOk={savePrincipal}
+        okButtonProps={{ disabled: Boolean(editingAllocation?.sourceBreakdownMissing) }}
         confirmLoading={principalSaving}
         okText="Update Amount"
       >
@@ -1553,7 +1559,7 @@ const AdminInvestmentDetails = () => {
           <p className="text-xs text-slate-500">
             {editedSourceAmounts.length > 0
               ? "This allocation came from another investment’s withdrawable balance. Any decrease returns there; any increase is deducted from the same source."
-              : editingAllocation?.sourceAllocations?.length > 0
+              : editingAllocation?.sourceBreakdownMissing
                 ? "This allocation has source history but no amount breakdown. Review its funding details before editing."
                 : "This allocation uses fresh capital. Reducing it removes the difference; increasing it adds fresh capital."}
           </p>
