@@ -1551,9 +1551,11 @@ const AdminInvestmentDetails = () => {
       >
         <div className="space-y-3 pt-3">
           <p className="text-xs text-slate-500">
-            {editingAllocation?.sourceAllocation
+            {editedSourceAmounts.length > 0
               ? "This allocation came from another investment’s withdrawable balance. Any decrease returns there; any increase is deducted from the same source."
-              : "This allocation uses fresh capital. Reducing it removes the difference; increasing it adds fresh capital."}
+              : editingAllocation?.sourceAllocations?.length > 0
+                ? "This allocation has source history but no amount breakdown. Review its funding details before editing."
+                : "This allocation uses fresh capital. Reducing it removes the difference; increasing it adds fresh capital."}
           </p>
           {editedSourceAmounts.length > 0 && (
             <div className="space-y-3 rounded border border-slate-200 p-3">
