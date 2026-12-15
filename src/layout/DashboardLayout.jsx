@@ -7,6 +7,7 @@ import {
   History,
   Menu,
   X,
+  Bell,
   LogOut,
 } from "lucide-react";
 import { Badge } from "antd";
@@ -102,6 +103,13 @@ const DashboardLayout = () => {
     },
     { id: "users", label: "Users", icon: User, path: "/dashboard/users" },
     { id: "profile", label: "Profile", icon: User, path: "/dashboard/profile" },
+       {
+      id: "requests",
+      label: "Requests",
+      icon: Bell, 
+      path: "/dashboard/requests",
+      count: pendingData?.length, 
+    },
    
     {
       id: "settings",
