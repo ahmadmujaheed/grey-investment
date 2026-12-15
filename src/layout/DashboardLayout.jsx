@@ -8,7 +8,6 @@ import {
   Menu,
   X,
   LogOut,
-  Bell,
 } from "lucide-react";
 import { Badge } from "antd";
 import { motion, AnimatePresence } from "motion/react";
@@ -103,13 +102,7 @@ const DashboardLayout = () => {
     },
     { id: "users", label: "Users", icon: User, path: "/dashboard/users" },
     { id: "profile", label: "Profile", icon: User, path: "/dashboard/profile" },
-    {
-      id: "requests",
-      label: "Requests",
-      icon: Bell, 
-      path: "/dashboard/requests",
-      count: pendingData?.length, 
-    },
+   
     {
       id: "settings",
       label: "Settings",
@@ -159,10 +152,7 @@ const DashboardLayout = () => {
         {/* Right Header Controls */}
         <div className="flex items-center gap-4">
           <AppPreferences />
-          <button className="p-2 text-[#9CA3AF] hover:bg-[#090A0F] rounded-xl relative transition-colors">
-            <Bell size={20} />
-            <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-[#3B82F6] rounded-full" />
-          </button>
+       
 
           <div className="h-8 w-px bg-slate-800" />
 
