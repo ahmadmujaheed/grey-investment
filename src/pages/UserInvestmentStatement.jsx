@@ -98,6 +98,12 @@ const eventMeta = (type = "") => {
   if (value.includes("withdraw")) {
     return { label: "Withdrawal", icon: ArrowUpRight, tone: "text-rose-400", direction: "debit" };
   }
+  if (value.includes("reinvestment_return")) {
+    return { label: "Reinvestment returned", icon: ArrowDownLeft, tone: "text-emerald-400", direction: "credit" };
+  }
+  if (value.includes("refund")) {
+    return { label: "Refund", icon: ArrowDownLeft, tone: "text-emerald-400", direction: "credit" };
+  }
   if (value.includes("reinvest")) {
     return { label: "Reinvestment", icon: RefreshCcw, tone: "text-violet-400", direction: "debit" };
   }

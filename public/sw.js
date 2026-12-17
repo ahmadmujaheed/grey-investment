@@ -1,5 +1,12 @@
-const VERSION = "grey-investment-shell-v1";
-const APP_SHELL = ["/", "/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png"];
+const VERSION = "grey-investment-shell-v2";
+const APP_SHELL = [
+  "/",
+  "/index.html",
+  "/manifest.webmanifest",
+  "/favicon.svg",
+  "/icons/icon-192.png",
+  "/icons/icon-512.png",
+];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(VERSION).then((cache) => cache.addAll(APP_SHELL)));
@@ -23,9 +30,15 @@ self.addEventListener("fetch", (event) => {
 
   if (request.mode === "navigate") {
     event.respondWith(
-      fetch(request).then((response) => response).catch(async () => {
+      fetch(request).then((response) => {
+        if (response.ok) {
+          const copy = response.clone();
+          caches.open(VERSION).then((cache) => cache.put("/index.html", copy));
+        }
+        return response;
+      }).catch(async () => {
         const cache = await caches.open(VERSION);
-        return (await cache.match(request)) || (await cache.match("/"));
+        return (await cache.match(request)) || (await cache.match("/index.html")) || (await cache.match("/"));
       }),
     );
     return;
@@ -33,13 +46,12 @@ self.addEventListener("fetch", (event) => {
 
   if (["script", "style", "image", "font"].includes(request.destination)) {
     event.respondWith(
-      caches.match(request).then((cached) => {
-        const network = fetch(request).then((response) => {
+      caches.match(request).then((cached) =>
+        cached || fetch(request).then((response) => {
           if (response.ok) caches.open(VERSION).then((cache) => cache.put(request, response.clone()));
           return response;
-        });
-        return cached || network;
-      }),
+        }),
+      ),
     );
   }
 });

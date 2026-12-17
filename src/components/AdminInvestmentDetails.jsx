@@ -622,7 +622,18 @@ const AdminInvestmentDetails = () => {
     try {
       setPrincipalSaving(true);
       await updateInvestorAmount(id, editingAllocation.allocationId, amount, editedSourceAmounts.length ? editedSourceAmounts.map((row) => ({ sourceAllocation: row.sourceAllocation, amount: Number(row.amount) })) : undefined);
-      message.success("Investor amount updated successfully.");
+      const difference = amount - Number(editingAllocation.principal || 0);
+      if (editedSourceAmounts.length > 0 && difference < 0) {
+        message.success(`Amount reduced by ${formatCurrency(Math.abs(difference))}; the difference has been returned to its source investment.`);
+      } else if (editedSourceAmounts.length > 0 && difference > 0) {
+        message.success(`Amount increased by ${formatCurrency(difference)} using the source investment.`);
+      } else if (difference < 0) {
+        message.success(`Amount reduced by ${formatCurrency(Math.abs(difference))}. Return this amount to the investor.`);
+      } else if (difference > 0) {
+        message.success(`Amount increased by ${formatCurrency(difference)}. Collect this amount from the investor.`);
+      } else {
+        message.success("Investor amount updated successfully.");
+      }
       setEditingAllocation(null);
       setEditedPrincipal("");
       await Promise.all([loadInvestmentDetails(), loadPlatformUsers()]);

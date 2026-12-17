@@ -5,7 +5,7 @@ import { Input, Upload, message, Popconfirm, Popover, Skeleton } from "antd";
 import { HiOutlineArchiveBoxArrowDown } from "react-icons/hi2";
 import { FaRegEdit } from "react-icons/fa";
 
-// 🔌 Import your live central API layer operations
+// Import live central API layer operations
 import {
   fetchAllInvestments,
   createInvestment,
@@ -25,22 +25,19 @@ const fadeInUp = {
   visible: { opacity: 1, y: 0, transition: { duration: 0.3, ease: "easeOut" } },
 };
 
+const getErrorMessage = (error, fallback) =>
+  error?.response?.data?.message || error?.message || fallback;
+
 const Investment = () => {
-  // Core application data states
   const [packages, setPackages] = useState([]);
   const [loading, setLoading] = useState(true);
 
   const [isCreateOpen, setIsCreateOpen] = useState(false);
 
-  // Creation form data state parameters
   const [newName, setNewName] = useState("");
   const [newAmount, setNewAmount] = useState("");
   const [rawUploadFile, setRawUploadFile] = useState(null);
   const [previewImageUrl, setPreviewImageUrl] = useState("");
-
-  // Account linkage tracking inputs
-
-  // Profit distribution context logic parameters
 
   const [gettingArchived, setGettingArchived] = useState(false);
   const [gettingActive, setGettingActive] = useState(false);
@@ -50,45 +47,46 @@ const Investment = () => {
   const [deletePassword, setDeletePassword] = useState("");
   const [deleteTargetId, setDeleteTargetId] = useState(null);
 
+  const resetModalState = () => {
+    setIsCreateOpen(false);
+    setIsEditMode(false);
+    setEditingId(null);
+    setNewName("");
+    setNewAmount("");
+    setRawUploadFile(null);
+    setPreviewImageUrl("");
+  };
+
   const openEditModal = (pkg) => {
-    setNewName(pkg.title);
-    setNewAmount(pkg.targetAmount);
+    setNewName(pkg.title || "");
+    setNewAmount(pkg.targetAmount ?? "");
+    setRawUploadFile(null);
+    setPreviewImageUrl(pkg.image?.url || "");
     setEditingId(pkg._id);
     setIsEditMode(true);
     setIsCreateOpen(true);
   };
 
-  // 1. Fetch main pool listings from the server instances on component mount
   const loadPlatformAssets = async (showSkeleton = false) => {
     try {
       if (showSkeleton) setLoading(true);
       const response = await fetchAllInvestments();
-
-      // FIX: If your API returns { data: [...] }, use response.data
-      // If it returns the array directly, keep as is.
-      // setPackages(Array.isArray(response) ? response : response?.investments || []);
-      setPackages(response?.investments || []);
-    } catch {
-      message.error("Failed to load investment package configurations.");
+      setPackages(
+        Array.isArray(response?.investments) ? response.investments : [],
+      );
+    } catch (error) {
+      message.error(
+        getErrorMessage(error, "Failed to load investment package configurations."),
+      );
     } finally {
       setLoading(false);
     }
   };
 
-  // console.log(packages, "this is the investment");
-
-  // console.log(users);
-
   useEffect(() => {
-    fetchAllInvestments()
-      .then((response) => setPackages(response?.investments || []))
-      .catch(() =>
-        message.error("Failed to load investment package configurations."),
-      )
-      .finally(() => setLoading(false));
+    loadPlatformAssets(true);
   }, []);
 
-  // Ant Design Custom Dragger Pipeline Configurer
   const antdUploadProps = {
     name: "file",
     multiple: false,
@@ -116,10 +114,11 @@ const Investment = () => {
   const handleSaveInvestment = async (e) => {
     e.preventDefault();
 
+    const numericAmount = Number(newAmount);
     if (
       !newName.trim() ||
-      !Number.isFinite(Number(newAmount)) ||
-      Number(newAmount) <= 0
+      !Number.isFinite(numericAmount) ||
+      numericAmount <= 0
     ) {
       message.error(
         "Enter a valid name and a target amount greater than zero.",
@@ -130,9 +129,11 @@ const Investment = () => {
     setLoading(true);
     try {
       const formData = new FormData();
-      formData.append("title", newName);
-      formData.append("targetAmount", newAmount);
-      if (rawUploadFile) formData.append("image", rawUploadFile);
+      formData.append("title", newName.trim());
+      formData.append("targetAmount", String(numericAmount));
+      if (rawUploadFile) {
+        formData.append("image", rawUploadFile);
+      }
 
       if (isEditMode) {
         await editInvestment(editingId, formData);
@@ -142,17 +143,10 @@ const Investment = () => {
         message.success("Investment created!");
       }
 
-      // 3. Refresh the full list to ensure the gallery is accurate
       await loadPlatformAssets(true);
-
-      // Close modal and reset
-      setIsCreateOpen(false);
-      setIsEditMode(false);
-      setEditingId(null);
-      setRawUploadFile(null);
-      setPreviewImageUrl("");
-    } catch {
-      message.error("Operation failed.");
+      resetModalState();
+    } catch (error) {
+      message.error(getErrorMessage(error, "Operation failed."));
     } finally {
       setLoading(false);
     }
@@ -171,17 +165,14 @@ const Investment = () => {
       setDeletePassword("");
       setDeleteTargetId(null);
 
-      await loadPlatformAssets();
+      await loadPlatformAssets(true);
     } catch (error) {
-      message.error(
-        error?.response?.data?.message || "Failed to delete investment.",
-      );
+      message.error(getErrorMessage(error, "Failed to delete investment."));
     } finally {
       setLoading(false);
     }
   };
 
-  // 3. DELETE: Deletes an asset package completely
   const handleArchivePackage = async (investmentId) => {
     try {
       setLoading(true);
@@ -189,8 +180,8 @@ const Investment = () => {
       message.warning("Investment package tier removed from platform catalog.");
 
       await loadPlatformAssets(true);
-    } catch {
-      message.error("Failed to remove investment tier.");
+    } catch (error) {
+      message.error(getErrorMessage(error, "Failed to remove investment tier."));
     } finally {
       setLoading(false);
     }
@@ -200,11 +191,13 @@ const Investment = () => {
     try {
       setGettingArchived(true);
       const response = await fetchArchivedInvestments();
-      // Ensure we always set an array
-      setPackages(response?.investments || []);
-      // setInvestmentStatus("archived");
-    } catch {
-      message.error("Failed to load archived investment packages.");
+      setPackages(
+        Array.isArray(response?.investments) ? response.investments : [],
+      );
+    } catch (error) {
+      message.error(
+        getErrorMessage(error, "Failed to load archived investment packages."),
+      );
     } finally {
       setGettingArchived(false);
     }
@@ -214,11 +207,13 @@ const Investment = () => {
     try {
       setGettingActive(true);
       const response = await fetchAllInvestments();
-      // Ensure we always set an array
-      setPackages(response?.investments || []);
-      // setInvestmentStatus("active");
-    } catch {
-      message.error("Failed to load active investment packages.");
+      setPackages(
+        Array.isArray(response?.investments) ? response.investments : [],
+      );
+    } catch (error) {
+      message.error(
+        getErrorMessage(error, "Failed to load active investment packages."),
+      );
     } finally {
       setGettingActive(false);
     }
@@ -226,8 +221,6 @@ const Investment = () => {
 
   return (
     <div className="space-y-6 bg-[#1F1F1F] min-h-screen text-[#9CA3AF]">
-      {/* CASE A: ROOT GALLERY GRID INTERFACE VIEW */}
-
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-800 pb-5">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-white">
@@ -241,13 +234,9 @@ const Investment = () => {
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
           <button
+            type="button"
             onClick={() => {
-              setIsEditMode(false);
-              setEditingId(null);
-              setNewName("");
-              setNewAmount("");
-              setRawUploadFile(null);
-              setPreviewImageUrl("");
+              resetModalState();
               setIsCreateOpen(true);
             }}
             className="flex items-center justify-center gap-2 bg-[#34D399] hover:bg-[#06D6A0] text-[#090A0F] font-bold text-sm px-4 py-2 !rounded-none transition-colors shrink-0 cursor-pointer"
@@ -256,12 +245,14 @@ const Investment = () => {
             Create Investment
           </button>
           <button
+            type="button"
             onClick={getActiveInvestments}
             className="flex items-center justify-center gap-2 bg-[#34D399] hover:bg-[#06D6A0] text-[#090A0F] font-bold text-sm px-4 py-2 !rounded-none transition-colors shrink-0 cursor-pointer"
           >
             {gettingActive ? "Please Wait..." : "Get Active Investment"}
           </button>
           <button
+            type="button"
             onClick={getArchivedInvestments}
             className="flex items-center justify-center gap-2 bg-[#34D399] hover:bg-[#06D6A0] text-[#090A0F] font-bold text-sm px-4 py-2 !rounded-none transition-colors shrink-0 cursor-pointer"
           >
@@ -295,7 +286,7 @@ const Investment = () => {
       ) : packages?.length === 0 ? (
         <div className="text-center py-12 border border-dashed border-slate-800 bg-[#1F2937]/30">
           <p className="text-sm italic text-[#9CA3AF]">
-            No archived investment packages yet.
+            No investment packages found.
           </p>
         </div>
       ) : (
@@ -306,7 +297,6 @@ const Investment = () => {
               variants={fadeInUp}
               initial="hidden"
               animate="visible"
-              // onClick={() => setSelectedPackage(pkg)}
               className="group cursor-pointer border border-slate-800 !rounded-none overflow-hidden bg-[#1F2937] hover:border-[#34D399]/60 transition-all flex flex-col justify-between relative"
             >
               <div>
@@ -460,13 +450,10 @@ const Investment = () => {
         </div>
       )}
 
-      {/* CREATE/EDIT PACKAGE MODAL OVERLAY */}
       {isCreateOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div
-            onClick={() =>
-              !loading && (setIsCreateOpen(false), setIsEditMode(false))
-            }
+            onClick={() => !loading && resetModalState()}
             className="absolute inset-0 bg-[#090A0F]/70 backdrop-blur-xs"
           />
 
@@ -479,7 +466,8 @@ const Investment = () => {
                 </h3>
               </div>
               <button
-                onClick={() => (setIsCreateOpen(false), setIsEditMode(false))}
+                type="button"
+                onClick={resetModalState}
                 disabled={loading}
                 className="text-[#9CA3AF] hover:text-white font-bold text-sm disabled:opacity-30 cursor-pointer"
               >
@@ -488,7 +476,6 @@ const Investment = () => {
             </div>
 
             <form onSubmit={handleSaveInvestment} className="space-y-4 text-xs">
-              {/* Title Input */}
               <div className="space-y-1.5">
                 <label className="font-bold text-[#9CA3AF] block">
                   Investment Package Name
@@ -504,7 +491,6 @@ const Investment = () => {
                 />
               </div>
 
-              {/* Target Amount Input */}
               <div className="space-y-1.5">
                 <label className="font-bold text-[#9CA3AF] block">
                   Target Capital Size Ceiling (₦)
@@ -522,8 +508,6 @@ const Investment = () => {
                   className="w-full px-3 py-2.5 bg-[#090A0F] border border-slate-800 rounded-none font-semibold text-white focus:outline-none focus:border-[#3B82F6] transition-all disabled:opacity-50"
                 />
               </div>
-
-              {/* Image Upload (Only show for new creation or optional update) */}
 
               <div className="space-y-1.5">
                 <label className="font-bold text-[#9CA3AF] block">
@@ -574,3 +558,5 @@ const Investment = () => {
 };
 
 export default Investment;
+
+

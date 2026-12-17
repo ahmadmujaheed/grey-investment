@@ -78,6 +78,10 @@ const getTransactionConfig = (type) => {
       return { icon: PiggyBank, label: "Investment", cls: "text-blue-400" };
     case "allocation_removed":
       return { icon: RefreshCcw, label: "Allocation removed", cls: "text-rose-400" };
+    case "refund":
+      return { icon: RefreshCcw, label: "Investment refund", cls: "text-emerald-400" };
+    case "reinvestment_return":
+      return { icon: RefreshCcw, label: "Reinvestment returned", cls: "text-emerald-400" };
     case "profit":
       return { icon: TrendingUp, label: "Profit", cls: "text-emerald-400" };
     case "reinvestment":
