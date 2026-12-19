@@ -22,10 +22,12 @@ import InvestmentDetails from "./pages/investor/InvestmentDetails";
 import ScrollToTop from "./components/ScrollToTop";
 import ProtectedRoute from "./components/ProtectedRoute";
 import AdminInvestmentDetails from "./components/AdminInvestmentDetails";
+import InstallPrompt from "./components/InstallPrompt";
 
 const App = () => (
   <>
     <ScrollToTop />
+    <InstallPrompt />
     <Routes>
       <Route path="/" element={<Login />} />
       <Route element={<ProtectedRoute allowedRole="admin" />}>
