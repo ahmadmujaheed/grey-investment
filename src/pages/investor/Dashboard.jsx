@@ -3,7 +3,6 @@ import {
   Wallet,
   ShieldCheck,
   TrendingUp,
-  Clock,
   RefreshCw,
   Eye,
   ArrowUpRight,
@@ -29,6 +28,9 @@ const Dashboard = () => {
   // Adjusted State Schema to align directly with your API response payload
   const [data, setData] = useState({
     cards: {
+      totalCapital: 0,
+      totalProfit: 0,
+      totalAsset: 0,
       activeInvestments: 0,
       availableBalance: 0,
       completedInvestments: 0,
@@ -64,6 +66,9 @@ const Dashboard = () => {
       if (result?.success || result?.status === "success") {
         setData({
           cards: result.cards || {
+            totalCapital: 0,
+            totalProfit: 0,
+            totalAsset: 0,
             activeInvestments: 0,
             availableBalance: 0,
             completedInvestments: 0,
@@ -85,7 +90,17 @@ const Dashboard = () => {
 
   useEffect(() => {
     getAnalytics();
-    // getUser();
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === "visible") getAnalytics();
+    };
+
+    window.addEventListener("focus", refreshWhenVisible);
+    document.addEventListener("visibilitychange", refreshWhenVisible);
+
+    return () => {
+      window.removeEventListener("focus", refreshWhenVisible);
+      document.removeEventListener("visibilitychange", refreshWhenVisible);
+    };
   }, []);
 
   if (error) {
@@ -137,36 +152,28 @@ const Dashboard = () => {
           Welcome back,{" "}
           <span className="text-[#34D399]">{user?.name || "Investor"}</span>
         </h1>
-        <p className="text-sm text-slate-400 mt-1">
+        {/* <p className="text-sm text-slate-400 mt-1">
           Secure client access portal. Monitoring your asset nodes.
-        </p>
+        </p> */}
       </div>
 
-      {/* 📊 Summary Grid Metrics Card */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      {/* Investor balances */}
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
         {[
           {
-            label: "Available Balance",
-            value: formatCurrency(cards?.availableBalance),
-            icon: <Wallet size={18} className="text-[#34D399]" />,
+            label: "Total Capital",
+            value: formatCurrency(cards?.totalCapital),
+            icon: <Wallet size={18} className="text-blue-400" />,
           },
           {
-            label: "Active Pools",
-            value: cards?.activeInvestments || 0,
-            icon: <TrendingUp size={18} className="text-blue-400" />,
+            label: "Profit",
+            value: formatCurrency(cards?.totalProfit),
+            icon: <TrendingUp size={18} className="text-[#34D399]" />,
           },
           {
-            label: "Completed Portfolios",
-            value:
-              recentInvestments?.filter(
-                (inv) => inv.investmentStatus === "completed",
-              ).length || 0,
+            label: "Total Asset",
+            value: formatCurrency(cards?.totalAsset),
             icon: <ShieldCheck size={18} className="text-indigo-400" />,
-          },
-          {
-            label: "Pending Withdrawals",
-            value: cards?.pendingWithdrawals || 0,
-            icon: <Clock size={18} className="text-amber-400" />,
           },
         ].map((item, index) => (
           <div
@@ -186,6 +193,19 @@ const Dashboard = () => {
             </div>
           </div>
         ))}
+        <div className="md:col-span-3 border border-slate-800 bg-[#1F2937] p-5 rounded-xl flex items-center justify-between shadow-md">
+          <div>
+            <span className="text-[10px] uppercase tracking-wider font-bold block text-[#9CA3AF]">
+              Withdrawable Balance
+            </span>
+            <p className="mt-1 text-xl font-bold text-white">
+              {formatCurrency(cards?.availableBalance)}
+            </p>
+          </div>
+          <div className="p-2.5 bg-[#090A0F]/50 border border-slate-800 rounded-lg">
+            <ArrowUpRight size={18} className="text-[#34D399]" />
+          </div>
+        </div>
       </div>
 
       {/* 📃 Full Investment Allocation View */}
@@ -305,15 +325,14 @@ const Dashboard = () => {
         </div>
       </div>
 
-      {/* 🔄 Recent Transactions Activity List */}
+      {/* Transaction history */}
       <div className="bg-[#1F2937] border border-slate-800/60 rounded-xl overflow-hidden shadow-lg">
         <div className="p-6 border-b border-slate-800 bg-gradient-to-r from-[#1F2937] to-[#192231]">
           <h3 className="text-sm font-bold text-white tracking-wide">
-            Recent Account Actions
+            Transaction History
           </h3>
           <p className="text-[11px] text-slate-400 mt-0.5">
-            Track your real-time deposits, reinvestments, and withdrawal
-            history.
+            Your recent investment and withdrawal activity.
           </p>
         </div>
 
