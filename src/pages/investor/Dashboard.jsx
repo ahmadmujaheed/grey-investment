@@ -152,9 +152,9 @@ const Dashboard = () => {
           Welcome back,{" "}
           <span className="text-[#34D399]">{user?.name || "Investor"}</span>
         </h1>
-        {/* <p className="text-sm text-slate-400 mt-1">
+        <p className="text-sm text-slate-400 mt-1">
           Secure client access portal. Monitoring your asset nodes.
-        </p> */}
+        </p>
       </div>
 
       {/* Investor balances */}

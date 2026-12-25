@@ -113,10 +113,11 @@ export const updateInvestorAmount = async (
   allocationId,
   amount,
   sourceAmounts,
+  freshAmount,
 ) => {
   const response = await apiClient.patch(
     `/investments/${investmentId}/allocations/${allocationId}`,
-    { amount, sourceAmounts },
+    { amount, sourceAmounts, freshAmount },
   );
   return response.data;
 };

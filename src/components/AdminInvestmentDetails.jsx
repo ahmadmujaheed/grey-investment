@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { motion } from "motion/react";
 import { message, Modal, Popconfirm, Popover, Select, Tag } from "antd";
@@ -25,6 +25,7 @@ import {
   updateInvestorAmount,
   resetCompletedInvestment,
 } from "../api/investmentApi";
+import { fetchUserById } from "../api/userApi";
 import { Link } from "react-router-dom";
 import {
   formatCurrencyInput,
@@ -49,6 +50,8 @@ const AdminInvestmentDetails = () => {
 
   const [targetUserId, setTargetUserId] = useState(undefined);
   const [selectedUser, setSelectedUser] = useState(null);
+  const [selectedUserLoading, setSelectedUserLoading] = useState(false);
+  const selectedUserRequest = useRef(0);
   const [selectedSource, setSelectedSource] = useState("capital");
 
   // The user's investment/allocation from which funds will be reinvested
@@ -70,8 +73,8 @@ const AdminInvestmentDetails = () => {
   const [packageImage, setPackageImage] = useState(null);
   const [packageSaving, setPackageSaving] = useState(false);
   const [editingAllocation, setEditingAllocation] = useState(null);
-  const [editedPrincipal, setEditedPrincipal] = useState("");
   const [editedSourceAmounts, setEditedSourceAmounts] = useState([]);
+  const [editedFreshAmount, setEditedFreshAmount] = useState("");
   const [principalSaving, setPrincipalSaving] = useState(false);
   const [resetPassword, setResetPassword] = useState("");
   const [resetPopoverOpen, setResetPopoverOpen] = useState(false);
@@ -228,19 +231,48 @@ const AdminInvestmentDetails = () => {
   //   setNewInvestorAmount(value);
   // };
 
-  const handleUserSelect = (userId) => {
+  const handleUserSelect = async (userId) => {
     const user = users.find(
       (item) => String(item._id || item.id) === String(userId),
     );
 
     setTargetUserId(userId);
-    setSelectedUser(user || null);
+    setSelectedUser(user ? { ...user, allocations: [] } : null);
 
     setSourceAllocationIds([]);
     setSourceAllocationAmounts({});
     setWalletBalance(0);
     setNewInvestorAmount("");
     setFreshCapitalAmount("");
+
+    if (!userId) return;
+
+    const requestId = ++selectedUserRequest.current;
+    setSelectedUserLoading(true);
+    try {
+      const response = await fetchUserById(userId);
+      if (requestId !== selectedUserRequest.current) return;
+
+      const detailedUser = response?.user || response?.data?.user || response?.data || response;
+      setSelectedUser({
+        ...user,
+        ...detailedUser,
+        allocations: Array.isArray(detailedUser?.allocations)
+          ? detailedUser.allocations
+          : [],
+      });
+    } catch (error) {
+      if (requestId !== selectedUserRequest.current) return;
+      console.error("Failed to load the selected user's investments:", error);
+      message.error(
+        error?.response?.data?.message ||
+          "Unable to load this user's previous investments.",
+      );
+    } finally {
+      if (requestId === selectedUserRequest.current) {
+        setSelectedUserLoading(false);
+      }
+    }
   };
 
   const handleSourceChange = (source) => {
@@ -253,12 +285,13 @@ const AdminInvestmentDetails = () => {
     setFreshCapitalAmount("");
   };
 
+  // Reinvestment is limited to profit the admin has made withdrawable.
   const getAvailableBalance = (allocation) =>
-    Number(
-      allocation?.availableBalance ??
-        allocation?.availableToWithdraw ??
-        allocation?.remainingWithdrawable ??
-        0,
+    Math.max(
+      0,
+      Number(allocation?.withdrawableLimit || 0) -
+        Number(allocation?.profitWithdrawn || 0) -
+        Number(allocation?.amountReinvested || 0),
     );
 
   const formatAmountInput = (value) =>
@@ -605,37 +638,80 @@ const AdminInvestmentDetails = () => {
       ? investor.sourceAllocations
       : [];
     const sourceBreakdownMissing = rows.length === 0 && sourceReferences.length > 0;
+    const normalizedRows = rows.map((row) => ({
+      ...row,
+      sourceAllocation: row.sourceAllocation?._id || row.sourceAllocation,
+      amount: Number(row.amountStillReinvested ?? row.originalAmount ?? 0),
+    }));
+    const sourceTotal = normalizedRows.reduce(
+      (sum, row) => sum + Number(row.amount || 0),
+      0,
+    );
 
     setEditingAllocation({ ...investor, sourceBreakdownMissing });
-    setEditedSourceAmounts(rows.map((row) => ({ ...row, sourceAllocation: row.sourceAllocation?._id || row.sourceAllocation, amount: Number(row.amountStillReinvested ?? row.originalAmount ?? 0) })));
-    setEditedPrincipal(String(investor.principal || ""));
+    setEditedSourceAmounts(normalizedRows);
+    setEditedFreshAmount(String(Math.max(0, Number(investor.principal || 0) - sourceTotal)));
   };
 
   const savePrincipal = async () => {
-    const amount = Number(editedPrincipal);
+    const freshAmount = Number(editedFreshAmount || 0);
+    const sourceTotal = editedSourceAmounts.reduce(
+      (sum, row) => sum + Number(row.amount || 0),
+      0,
+    );
+    const amount = sourceTotal + freshAmount;
+    const originalSourceTotal = editedSourceAmounts.reduce(
+      (sum, row) => sum + Number(row.amountStillReinvested ?? row.originalAmount ?? 0),
+      0,
+    );
+    const originalFreshAmount = Math.max(
+      0,
+      Number(editingAllocation?.principal || 0) - originalSourceTotal,
+    );
+    const sourceChange = sourceTotal - originalSourceTotal;
+    const freshChange = freshAmount - originalFreshAmount;
 
-    if (!Number.isFinite(amount) || amount <= 0) {
+    if (!Number.isFinite(freshAmount) || freshAmount < 0 || !Number.isFinite(amount) || amount <= 0) {
       message.error("Investment amount must be greater than zero.");
       return;
     }
 
     try {
       setPrincipalSaving(true);
-      await updateInvestorAmount(id, editingAllocation.allocationId, amount, editedSourceAmounts.length ? editedSourceAmounts.map((row) => ({ sourceAllocation: row.sourceAllocation, amount: Number(row.amount) })) : undefined);
-      const difference = amount - Number(editingAllocation.principal || 0);
-      if (editedSourceAmounts.length > 0 && difference < 0) {
-        message.success(`Amount reduced by ${formatCurrency(Math.abs(difference))}; the difference has been returned to its source investment.`);
-      } else if (editedSourceAmounts.length > 0 && difference > 0) {
-        message.success(`Amount increased by ${formatCurrency(difference)} using the source investment.`);
-      } else if (difference < 0) {
-        message.success(`Amount reduced by ${formatCurrency(Math.abs(difference))}. Return this amount to the investor.`);
-      } else if (difference > 0) {
-        message.success(`Amount increased by ${formatCurrency(difference)}. Collect this amount from the investor.`);
+      await updateInvestorAmount(
+        id,
+        editingAllocation.allocationId,
+        amount,
+        editedSourceAmounts.length
+          ? editedSourceAmounts.map((row) => ({
+              sourceAllocation: row.sourceAllocation,
+              amount: Number(row.amount),
+            }))
+          : undefined,
+        freshAmount,
+      );
+      const changeMessages = [];
+      if (Math.abs(sourceChange) > 0.001) {
+        changeMessages.push(
+          sourceChange < 0
+            ? `${formatCurrency(Math.abs(sourceChange))} returned to source investment(s)`
+            : `${formatCurrency(sourceChange)} taken from source investment(s)`,
+        );
+      }
+      if (Math.abs(freshChange) > 0.001) {
+        changeMessages.push(
+          freshChange < 0
+            ? `${formatCurrency(Math.abs(freshChange))} fresh capital removed`
+            : `${formatCurrency(freshChange)} fresh capital added`,
+        );
+      }
+      if (changeMessages.length) {
+        message.success(changeMessages.join("; "));
       } else {
         message.success("Investor amount updated successfully.");
       }
       setEditingAllocation(null);
-      setEditedPrincipal("");
+      setEditedFreshAmount("");
       await Promise.all([loadInvestmentDetails(), loadPlatformUsers()]);
     } catch (error) {
       message.error(
@@ -1090,7 +1166,7 @@ const AdminInvestmentDetails = () => {
 
                 <Select
                   showSearch
-                  loading={usersLoading}
+                  loading={usersLoading || selectedUserLoading}
                   placeholder="Search by name or email..."
                   optionFilterProp="label"
                   value={targetUserId}
@@ -1269,7 +1345,7 @@ const AdminInvestmentDetails = () => {
                 </label>
                 <Select
                   showSearch
-                  loading={usersLoading}
+                  loading={usersLoading || selectedUserLoading}
                   placeholder="Search by name or email..."
                   optionFilterProp="label"
                   value={targetUserId}
@@ -1315,18 +1391,29 @@ const AdminInvestmentDetails = () => {
                     </label>
                     <Select
                       placeholder={selectedUser ? "Choose investment to reinvest from" : "Select a user first"}
-                      disabled={!selectedUser}
+                      loading={selectedUserLoading}
+                      disabled={!selectedUser || selectedUserLoading}
                       mode="multiple"
                       value={sourceAllocationIds}
                       onChange={handleSourceAllocationSelect}
                       className="w-full h-9 rounded-none"
                       options={(selectedUser?.allocations || [])
-                        .filter((allocation) => !allocation.isClosed && getAvailableBalance(allocation) > 0)
                         .map((allocation) => ({
                           value: allocation.allocationId || allocation._id || allocation.id,
-                          label: (allocation.investment?.title || "Source investment") + " — " + formatCurrency(getAvailableBalance(allocation)),
+                          label: (allocation.investment?.title || "Source investment") +
+                            " — Available: " + formatCurrency(getAvailableBalance(allocation)) +
+                            (allocation.isClosed ? " (closed)" : ""),
+                          disabled:
+                            allocation.isClosed ||
+                            String(allocation.investment?._id || allocation.investment) === String(id) ||
+                            getAvailableBalance(allocation) <= 0,
                         }))}
                     />
+                    {(selectedUser?.allocations || []).length === 0 && !selectedUserLoading && (
+                      <p className="text-[11px] text-amber-400">
+                        This user has no previous investments to use as a source.
+                      </p>
+                    )}
                   </div>
 
                   <div className="flex items-center justify-between border border-[#34D399]/20 bg-[#090A0F] px-3 py-2">
@@ -1558,7 +1645,7 @@ const AdminInvestmentDetails = () => {
         open={Boolean(editingAllocation)}
         onCancel={() => {
           setEditingAllocation(null);
-          setEditedPrincipal("");
+          setEditedFreshAmount("");
           setEditedSourceAmounts([]);
         }}
         onOk={savePrincipal}
@@ -1569,7 +1656,7 @@ const AdminInvestmentDetails = () => {
         <div className="space-y-3 pt-3">
           <p className="text-xs text-slate-500">
             {editedSourceAmounts.length > 0
-              ? "This allocation came from another investment’s withdrawable balance. Any decrease returns there; any increase is deducted from the same source."
+              ? "Edit each source investment and the fresh capital separately. Changes to a source amount are returned to or deducted from that source."
               : editingAllocation?.sourceBreakdownMissing
                 ? "This allocation has source history but no amount breakdown. Review its funding details before editing."
                 : "This allocation uses fresh capital. Reducing it removes the difference; increasing it adds fresh capital."}
@@ -1580,20 +1667,32 @@ const AdminInvestmentDetails = () => {
               {editedSourceAmounts.map((row, index) => (
                 <div key={String(row.sourceAllocation)} className="space-y-1">
                   <div className="flex justify-between text-xs font-semibold">
-                    <span>{row.sourceInvestment?.title || row.sourceAllocation?.investment?.title || `Source investment ${index + 1}`}</span>
+                    <span>Profit from {row.sourceInvestment?.title || row.sourceAllocation?.investment?.title || `Source investment ${index + 1}`}</span>
                     <span>Original: {formatCurrency(row.originalAmount)}</span>
                   </div>
                   <input type="number" min="0" value={row.amount} onChange={(event) => {
                     const next = editedSourceAmounts.map((item, i) => i === index ? { ...item, amount: event.target.value } : item);
                     setEditedSourceAmounts(next);
-                    setEditedPrincipal(String(next.reduce((sum, item) => sum + Number(item.amount || 0), 0)));
                   }} className="w-full border border-slate-300 px-3 py-2" />
                 </div>
               ))}
               <div className="text-right text-xs font-bold">Source total: {formatCurrency(editedSourceAmounts.reduce((sum, row) => sum + Number(row.amount || 0), 0))}</div>
             </div>
           )}
-          <input type="number" min="1" value={editedPrincipal} readOnly={editedSourceAmounts.length > 0} onChange={(event) => setEditedPrincipal(event.target.value)} className="w-full border border-slate-300 px-3 py-2" />
+          <label className="block space-y-1">
+            <span className="text-xs font-bold">Fresh capital (₦)</span>
+            <input
+              type="number"
+              min="0"
+              value={editedFreshAmount}
+              onChange={(event) => setEditedFreshAmount(event.target.value)}
+              className="w-full border border-slate-300 px-3 py-2"
+            />
+          </label>
+          <div className="flex justify-between border-t border-slate-200 pt-3 text-sm font-bold">
+            <span>Updated investment total</span>
+            <span>{formatCurrency(editedSourceAmounts.reduce((sum, row) => sum + Number(row.amount || 0), 0) + Number(editedFreshAmount || 0))}</span>
+          </div>
         </div>
       </Modal>
     </motion.div>
